@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e293b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pano">
+<title>Pano</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root { color-scheme: light dark; --bg:#f1f5f9; --card:#fff; --fg:#0f172a; --mut:#64748b; --acc:#2563eb; --pin:#f59e0b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f172a; --card:#1e293b; --fg:#e2e8f0; --mut:#94a3b8; --acc:#60a5fa; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--fg);
+         padding: env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 12px); }
+  form { padding:12px 0; display:grid; gap:8px; }
+  textarea, input[type=search], input[type=text] { width:100%; padding:10px; border-radius:10px; border:1px solid var(--mut);
+             background:var(--card); color:var(--fg); font:inherit; min-width:0; }
+  textarea { min-height:64px; resize:vertical; }
+  details summary { color:var(--mut); font-size:14px; cursor:pointer; padding:2px 0; }
+  .secenek { display:flex; gap:8px; margin-top:8px; align-items:center; flex-wrap:wrap; }
+  .secenek input[type=text] { flex:1 1 140px; }
+  .secenek label { display:flex; gap:6px; align-items:center; white-space:nowrap; }
+  .row { display:flex; gap:8px; }
+  button { font:inherit; border:0; border-radius:10px; padding:10px 14px; cursor:pointer; }
+  .ana { flex:1; background:var(--acc); color:#fff; font-weight:600; }
+  .ikincil { background:var(--card); color:var(--fg); border:1px solid var(--mut); }
+  nav { display:flex; gap:6px; overflow-x:auto; padding:2px 0 10px; }
+  nav button { padding:6px 14px; border-radius:16px; background:var(--card); color:var(--fg); border:1px solid var(--mut); white-space:nowrap; }
+  nav button[aria-pressed=true] { background:var(--acc); color:#fff; border-color:var(--acc); }
+  ul { list-style:none; margin:0; padding:0; display:grid; gap:8px; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); }
+  li { background:var(--card); border-radius:10px; box-shadow:0 1px 3px #0002; display:flex; flex-direction:column; border:2px solid transparent; }
+  li.sabit { border-color:var(--pin); }
+  li.duzenleniyor { border-color:var(--acc); }
+  .not { flex:1; width:100%; text-align:left; background:none; color:var(--fg); padding:12px 14px 4px;
+         white-space:pre-wrap; word-break:break-word; }
+  .not:active { opacity:.6; }
+  .baslik { display:block; font-weight:600; margin-bottom:2px; }
+  .gizli { letter-spacing:2px; color:var(--mut); }
+  .eylem { display:flex; justify-content:flex-end; align-items:center; gap:2px; padding:0 4px 4px; }
+  .etiket { margin-right:auto; margin-left:10px; font-size:12px; color:var(--mut); }
+  .ikon { background:none; color:var(--mut); padding:6px 10px; font-size:17px; line-height:1; }
+  .ikon[aria-pressed=false] { filter:grayscale(1); opacity:.4; } /* emoji rengi CSS color'a uymaz */
+  .bos { color:var(--mut); text-align:center; margin-top:40px; }
+  footer { display:flex; gap:16px; justify-content:center; margin-top:28px; }
+  footer button { background:none; color:var(--mut); text-decoration:underline; padding:6px; font-size:14px; }
+  #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 24px); transform:translateX(-50%);
+           background:#000d; color:#fff; padding:8px 8px 8px 18px; border-radius:22px; display:none; align-items:center; gap:8px; z-index:2; }
+  #toast.goster { display:flex; }
+  #toast button { background:none; color:#93c5fd; font-weight:600; padding:4px 10px; }
+</style>
+</head>
+<body>
+<form id="form">
+  <textarea id="metin" placeholder="Notunu yaz…" aria-label="Not metni"></textarea>
+  <details id="ayar">
+    <summary>Başlık, grup, gizli</summary>
+    <div class="secenek">
+      <input type="text" id="baslik" placeholder="Başlık (isteğe bağlı)" aria-label="Başlık">
+      <input type="text" id="grup" placeholder="Grup" aria-label="Grup" list="gruplar">
+      <label><input type="checkbox" id="gizli"> Gizli</label>
+    </div>
+  </details>
+  <datalist id="gruplar"></datalist>
+  <div class="row">
+    <button class="ana" type="submit" id="ekleBtn">Ekle</button>
+    <button class="ikincil" type="button" id="panodan">Panodan ekle</button>
+    <button class="ikincil" type="button" id="vazgec" hidden>Vazgeç</button>
+  </div>
+  <input type="search" id="ara" placeholder="Notlarda ara…" aria-label="Notlarda ara" hidden>
+</form>
+<nav id="sekmeler" aria-label="Gruplar" hidden></nav>
+<ul id="liste"></ul>
+<p class="bos" id="bos" hidden></p>
+<footer>
+  <button type="button" id="yedekle">Yedek indir</button>
+  <button type="button" id="yukleBtn">Yedekten yükle</button>
+  <input type="file" id="dosya" accept=".json,application/json" hidden>
+</footer>
+<div id="toast" role="status" aria-live="polite"><span id="toastMetin"></span><button type="button" id="geriAl" hidden>Geri al</button></div>
+
+<script>
+const KEY = 'pano-notlar';
+const $ = id => document.getElementById(id);
+const kucuk = s => s.toLocaleLowerCase('tr');
+// Not: { m: metin, b: başlık, k: grup, s: sabit, g: gizli }. Eski sürümde notlar düz metindi.
+const norm = n => typeof n === 'string' ? { m: n, b: '', k: '', s: false, g: false }
+  : n && typeof n.m === 'string' ? { m: n.m, b: String(n.b || ''), k: String(n.k || ''), s: !!n.s, g: !!n.g } : null;
+let notlar = JSON.parse(localStorage.getItem(KEY) || '[]').map(norm).filter(Boolean);
+let duzenlenen = null; // düzenlenen not nesnesi
+let aktifGrup = '';    // '' = Tümü
+
+function kaydet() { localStorage.setItem(KEY, JSON.stringify(notlar)); ciz(); }
+
+function ciz() {
+  const gruplar = [...new Set(notlar.map(n => n.k).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
+  if (!gruplar.includes(aktifGrup)) aktifGrup = '';
+  $('sekmeler').hidden = !gruplar.length;
+  $('sekmeler').replaceChildren(...['', ...gruplar].map(g => {
+    const b = dugme('', g || 'Tümü', null, () => { aktifGrup = g; if (!duzenlenen) $('grup').value = g; ciz(); });
+    b.setAttribute('aria-pressed', g === aktifGrup);
+    return b;
+  }));
+  $('gruplar').replaceChildren(...gruplar.map(g => Object.assign(document.createElement('option'), { value: g })));
+
+  const q = kucuk($('ara').value.trim());
+  const gorunen = notlar
+    .filter(n => (!aktifGrup || n.k === aktifGrup) && (!q || kucuk(n.m + ' ' + n.b).includes(q)))
+    .sort((a, b) => b.s - a.s); // sabitler üstte, gerisi son kullanım sırasıyla
+
+  $('liste').replaceChildren(...gorunen.map(n => {
+    const li = document.createElement('li');
+    li.className = (n.s ? 'sabit ' : '') + (n === duzenlenen ? 'duzenleniyor' : '');
+    const b = dugme('not', '', n.g ? `Gizli not kopyala: ${n.b || 'başlıksız'}` : null, () => kopyala(n));
+    if (n.b) b.append(Object.assign(document.createElement('span'), { className: 'baslik', textContent: n.b }));
+    b.append(Object.assign(document.createElement('span'), n.g ? { className: 'gizli', textContent: '••••••••' } : { textContent: n.m }));
+    const eylem = document.createElement('div');
+    eylem.className = 'eylem';
+    if (n.k && !aktifGrup) eylem.append(Object.assign(document.createElement('span'), { className: 'etiket', textContent: n.k }));
+    const pin = dugme('ikon', '📌', 'Sabitle', () => { n.s = !n.s; kaydet(); });
+    pin.setAttribute('aria-pressed', n.s);
+    eylem.append(pin, dugme('ikon', '✎', 'Düzenle', () => duzenle(n)), dugme('ikon', '×', 'Sil', () => sil(n)));
+    li.append(b, eylem);
+    return li;
+  }));
+  $('ara').hidden = notlar.length < 6 && !q; // az notta arama kutusu kalabalık etmesin
+  $('bos').hidden = gorunen.length > 0;
+  $('bos').textContent = notlar.length ? 'Eşleşen not yok.' : 'Henüz not yok. Bir nota dokununca kopyalanır.';
+}
+
+function dugme(cls, metin, etiket, tik) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = cls; b.textContent = metin; b.onclick = tik;
+  if (etiket) b.setAttribute('aria-label', etiket);
+  return b;
+}
+
+function ekle(not) {
+  not = norm(not); not.m = not.m.trim();
+  if (!not.m) return false;
+  notlar = [not, ...notlar.filter(n => n.m !== not.m)]; // en üste, tekrarı kaldır
+  kaydet();
+  return true;
+}
+
+function formuDoldur(n) {
+  $('metin').value = n.m; $('baslik').value = n.b; $('grup').value = n.k; $('gizli').checked = n.g;
+}
+
+function duzenle(n) {
+  duzenlenen = n; formuDoldur(n);
+  $('ayar').open = !!(n.b || n.k || n.g);
+  $('ekleBtn').textContent = 'Kaydet'; $('vazgec').hidden = false; $('panodan').hidden = true;
+  $('metin').focus(); scrollTo({ top: 0, behavior: 'smooth' });
+  ciz();
+}
+
+function formuSifirla() {
+  duzenlenen = null; formuDoldur({ m: '', b: '', k: aktifGrup, g: false });
+  $('ekleBtn').textContent = 'Ekle'; $('vazgec').hidden = true; $('panodan').hidden = false;
+  ciz();
+}
+
+function sil(n) {
+  const once = notlar.slice();
+  if (n === duzenlenen) formuSifirla();
+  notlar = notlar.filter(x => x !== n); kaydet();
+  toast('Not silindi', () => { notlar = once; kaydet(); });
+}
+
+let zaman;
+function toast(m, geriAl) {
+  $('toastMetin').textContent = m;
+  $('geriAl').hidden = !geriAl;
+  $('geriAl').onclick = () => { geriAl(); $('toast').classList.remove('goster'); };
+  $('toast').classList.add('goster');
+  clearTimeout(zaman); zaman = setTimeout(() => $('toast').classList.remove('goster'), geriAl ? 4000 : 1500);
+}
+
+async function kopyala(n) {
+  let ok = true;
+  try { await navigator.clipboard.writeText(n.m); } catch {
+    // Yedek: Clipboard API izni yoksa (eski iOS, bazı gömülü tarayıcılar) eski yöntem
+    const a = Object.assign(document.createElement('textarea'), { value: n.m, readOnly: true });
+    a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select();
+    ok = document.execCommand('copy'); a.remove();
+  }
+  toast(ok ? 'Kopyalandı ✓' : 'Kopyalanamadı');
+  if (ok) { notlar = [n, ...notlar.filter(x => x !== n)]; kaydet(); } // sık kullanılan öne gelsin
+}
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const veri = { m: $('metin').value.trim(), b: $('baslik').value.trim(), k: $('grup').value.trim(), g: $('gizli').checked, s: false };
+  if (!veri.m) return;
+  if (duzenlenen) {
+    Object.assign(duzenlenen, veri, { s: duzenlenen.s });
+    notlar = notlar.filter(n => n === duzenlenen || n.m !== veri.m); // düzenleme sonrası tekrar oluşmasın
+    localStorage.setItem(KEY, JSON.stringify(notlar));
+    formuSifirla(); toast('Kaydedildi ✓');
+  } else if (ekle(veri)) formuSifirla();
+};
+$('vazgec').onclick = formuSifirla;
+$('metin').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('form').requestSubmit(); };
+$('ara').oninput = ciz;
+$('panodan').onclick = async () => {
+  try { toast(ekle({ m: await navigator.clipboard.readText(), k: aktifGrup }) ? 'Panodan eklendi' : 'Pano boş'); }
+  catch { toast('Pano okunamadı'); }
+};
+
+$('yedekle').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(notlar, null, 2)], { type: 'application/json' }));
+  a.download = `pano-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+};
+$('yukleBtn').onclick = () => $('dosya').click();
+$('dosya').onchange = async () => {
+  const f = $('dosya').files[0]; $('dosya').value = '';
+  if (!f) return;
+  try {
+    const gelen = JSON.parse(await f.text());
+    if (!Array.isArray(gelen) || !gelen.every(norm)) throw 0;
+    const yeni = [];
+    for (const n of gelen.map(norm)) {
+      n.m = n.m.trim();
+      if (n.m && ![...notlar, ...yeni].some(x => x.m === n.m)) yeni.push(n); // birleştir, silmez
+    }
+    notlar = [...notlar, ...yeni];
+    kaydet(); toast(`${yeni.length} not eklendi`);
+  } catch { toast('Geçersiz yedek dosyası'); }
+};
+
+// Paylaş menüsünden gelen metin (Android, manifest share_target)
+const p = new URLSearchParams(location.search);
+const paylasilan = [p.get('text'), p.get('url')].filter(Boolean).join('\n');
+history.replaceState(null, '', location.pathname);
+formuSifirla();
+if (paylasilan && ekle({ m: paylasilan, b: p.get('title') || '' })) toast('Paylaşılan metin eklendi');
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
